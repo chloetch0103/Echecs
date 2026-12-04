@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
+from torch.utils.tensorboard import SummaryWriter
 
 COLONNES = ["parties", "z_moyen", "echecs_subis", "lambda", "niveau", "epsilon", "erreur_r", "erreur_c",
             "pourcentage_victoire", "pourcentage_nulle", "pourcentage_defaite", "longueur_moy_partie", "duree",
@@ -233,14 +234,16 @@ def intervalle_difference(avant, apres, rng: np.random.Generator, nb_tirages: in
                       float(np.quantile(differences, 1 - alpha)))
 
 
-def phase_exploitation(parties: pd.DataFrame, epsilon_final: float | None = None) -> pd.DataFrame:
+def phase_exploitation(parties: pd.DataFrame, epsilon_final: float | None = None, a_partir_de: int = 0) -> pd.DataFrame:
     """
     Les parties jouées une fois ε arrivé à son plancher : celles qui décrivent la politique apprise,
     et non le hasard de l'exploration.
+    :param parties:
+    :param a_partir_de:
     :param epsilon_final: le plancher (agents.exploration.epsilon_final) ; par défaut le plus petit ε du fichier
     """
     plancher = parties["epsilon"].min() if epsilon_final is None else epsilon_final
-    return parties[parties["epsilon"] <= plancher + 1e-9]
+    return parties[(parties["epsilon"] <= plancher + 1e-9) & (parties["partie"] >= a_partir_de)]
 
 
 def groupe_de_fin(raison: str) -> str:
@@ -306,22 +309,22 @@ INDICATEURS_COMPARAISON = [
 ]
 
 
-def parties_d_exploitation(e: Entrainement) -> pd.DataFrame:
+def parties_d_exploitation(e: Entrainement, a_partir_de: int = 0) -> pd.DataFrame:
     if e.parties is None:
         raise ValueError(f"Pas de parties.csv dans {e.dossier} : comparaison impossible (entraînement trop ancien ?).")
-    phase = phase_exploitation(e.parties, e.reglage("agents", "exploration", "epsilon_final"))
+    phase = phase_exploitation(e.parties, e.reglage("agents", "exploration", "epsilon_final"), a_partir_de)
     if phase.empty:
         raise ValueError(f"Aucune partie jouée avec ε au plancher dans {e.dossier}.")
     return phase
 
 
-def comparer(essai: Entrainement, temoin: Entrainement, graine: int = 0) -> dict:
+def comparer(essai: Entrainement, temoin: Entrainement, graine: int = 0, a_partir_de: int = 0) -> dict:
     """
     Compare la phase d'exploitation de deux entraînements, indicateur par indicateur.
     Différence = essai − témoin, avec son intervalle de confiance par bootstrap (parties indépendantes).
     """
     rng = np.random.default_rng(graine)
-    p_essai, p_temoin = parties_d_exploitation(essai), parties_d_exploitation(temoin)
+    p_essai, p_temoin = parties_d_exploitation(essai, a_partir_de), parties_d_exploitation(temoin, a_partir_de)
     indicateurs = {}
     for cle, _, _, valeurs, _ in INDICATEURS_COMPARAISON:
         a, b = np.asarray(valeurs(p_essai), dtype=float), np.asarray(valeurs(p_temoin), dtype=float)
@@ -714,3 +717,14 @@ def tableau_de_bord(e: Entrainement, chemin_image: Path, lissage: int | None = N
     fig.savefig(chemin_image, dpi=130, facecolor=FOND)
     plt.close(fig)
     return chemin_image
+
+
+def ajouter_donnees_journal_tensorboard(chemin_journal: Path):
+    sw = SummaryWriter(str(chemin_journal))
+    df_parties = pd.read_csv(chemin_journal / "parties.csv")
+    for index, ligne in df_parties.iterrows():
+        sw.add_scalar("partie/z", ligne["z"], ligne["partie"]-1)
+        sw.add_scalar("partie/longueur_parties", ligne["nb_coups"], ligne["partie"]-1)
+        sw.add_scalar("partie/bilan_mat", ligne["bilan_mat"], ligne["partie"]-1)
+        sw.add_scalar("partie/echecs", ligne["echecs_subis"], ligne["partie"]-1)
+        sw.add_scalar("partie/epsilon", ligne["epsilon"], ligne["partie"]-1)

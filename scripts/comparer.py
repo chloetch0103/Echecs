@@ -18,9 +18,10 @@ def main():
     parser.add_argument("essai", type=Path, help="Dossier de l'entraînement à évaluer")
     parser.add_argument("temoin", type=Path, help="Dossier de l'entraînement de référence")
     parser.add_argument("--graine", type=int, default=42, help="Graine du bootstrap (résultats reproductibles)")
+    parser.add_argument("--a-partir-de", type=int, default=0, help="À partir de quelle partie se fait la comparaison")
     args = parser.parse_args()
 
-    texte = comparaison_en_texte(comparer(charger(args.essai), charger(args.temoin), args.graine))
+    texte = comparaison_en_texte(comparer(charger(args.essai), charger(args.temoin), args.graine, args.a_partir_de))
 
     sortie = args.essai / "analyse"
     sortie.mkdir(exist_ok=True)
