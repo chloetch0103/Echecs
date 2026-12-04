@@ -97,6 +97,7 @@ class Entrainement:
         self.lambda_initial = config["contrainte"]["lagrangien"]["lambda_initial"]
         self.lagrangien_actif = config["contrainte"]["lagrangien"]["actif"]
         self.seuil_danger = config["contrainte"]["lagrangien"]["seuil_danger"]
+        self.cout_echec = config["contrainte"]["lagrangien"]["cout_echec"]
         self.eta = config["contrainte"]["lagrangien"]["eta"]
         self.bouclier_actif = config["contrainte"]["bouclier"]["actif"]
         self.bouclier_profondeur = config["contrainte"]["bouclier"]["profondeur"]
@@ -188,7 +189,7 @@ class Entrainement:
                     self.etat_curriculum = False
                 else:
                     self.adversaire = AdversaireStockFish(moteur_stockfish_ad, self.temps_coup, self.niveau_stockfish)
-                self.environnement = Environnement(self.couleur, self.adversaire, self.evaluateur, self.gamma)
+                self.environnement = Environnement(self.couleur, self.adversaire, self.evaluateur, self.gamma, self.cout_echec)
 
                 # Boucle d'apprentissage
                 debut = time.perf_counter()

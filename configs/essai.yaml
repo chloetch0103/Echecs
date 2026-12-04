@@ -31,6 +31,7 @@ contrainte:
   lagrangien:
     actif: true
     seuil_danger: 1.7             # budget de danger d - à ajuster
+    cout_echec: 0.2
     eta: 0.007                   # pas de mise à jour de lambda - à ajuster
     lambda_initial: 0.0
   bouclier:

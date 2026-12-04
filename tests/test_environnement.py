@@ -103,7 +103,7 @@ def test_mat_par_l_adversaire_donne_moins_un():
     _, r, c, fin = env.step(coup("g2g4"))
     assert fin
     assert r == -1
-    assert c == 1          # un mat est aussi un échec
+    assert c == 1*env.cout_echec          # un mat est aussi un échec
 
 
 def test_pat_donne_zero():
@@ -139,12 +139,12 @@ def test_fin_de_partie_utilise_phi_suivant_nul():
     assert r == pytest.approx(0.7)
 
 
-def test_echec_de_l_adversaire_donne_c_egal_un():
+def test_echec_de_l_adversaire_donne_le_cout_d_un_echec():
     # 1. e4 e5 2. f3 Dh4+ : échec, mais pas mat (Re2 ou g3 possibles)
     env = creer_env(coups_adverses=["e7e5", "d8h4"])
     env.step(coup("e2e4"))
     _, _, c, fin = env.step(coup("f2f3"))
-    assert c == 1
+    assert c == 1*env.cout_echec
     assert not fin
 
 

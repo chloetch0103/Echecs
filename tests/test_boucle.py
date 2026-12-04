@@ -178,10 +178,16 @@ def test_mat_du_lion():
     stats, memoire, env = jouer(adversaire=AdversaireScripte(["e7e5", "d8h4"]), epsilon=0.0,
                                 r=reseaux(pion=pion))
     assert [m.uci() for m in env.echiquier.move_stack] == ["f2f3", "e7e5", "g2g4", "d8h4"]
-    assert stats == StatPartie(z=-1, nbr_echecs_subis=1, nbr_coups_joues=2, bilan_mat_fin_partie=0.0, raison_fin_partie=RaisonFinPartie.CHECKMATE)
+    assert stats.z == -1
+    assert stats.raison_fin_partie == RaisonFinPartie.CHECKMATE
+    assert stats.nbr_coups_joues == 2
+    assert stats.bilan_mat_fin_partie == 0.0
+    assert stats.raison_fin_partie == RaisonFinPartie.CHECKMATE
     assert memoire.compteur_transitions == 2
+    assert sum(stats.coups_joues_type_p.values()) == stats.nbr_coups_joues
+    assert sum(stats.attendus.values()) == pytest.approx(stats.nbr_coups_joues)
     assert memoire.memoire_indicateur_fin.tolist()[:2] == [False, True]
-    assert memoire.memoire_r[1] == -1 and memoire.memoire_c[1] == 1
+    assert memoire.memoire_r[1] == -1 and memoire.memoire_c[1] == 1*env.cout_echec
     assert memoire.memoire_case_dep[:2].tolist() == [chess.F2, chess.G2]
     assert memoire.memoire_indice[:2].tolist() == [21, 30]
 

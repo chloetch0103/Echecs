@@ -9,7 +9,7 @@ class Environnement:
     par agent, en tant que qui l'algorithme joue, la récompense accordée à
     celle-ci (r_t) et indique si le roi est en échec (c_t).
     """
-    def __init__(self, couleur: bool, adversaire: Adversaire, evaluateur: Evaluateur, gamma):
+    def __init__(self, couleur: bool, adversaire: Adversaire, evaluateur: Evaluateur, gamma, cout_echec=1):
         self.echiquier = None
         self.phi = None
         self.couleur = couleur  # True pour blanc et False pour Noir
@@ -17,6 +17,7 @@ class Environnement:
         self.adversaire = adversaire
         self.evaluateur = evaluateur
         self.gamma = gamma
+        self.cout_echec = cout_echec
 
     def compute_coups_legaux_par_agent(self):
         # 1. Premier niveau du dictionnaire {type pièce : {case de départ : ...}}
@@ -74,7 +75,7 @@ class Environnement:
             # 3. L'adversaire joue + on teste si la partie s'achève
             coup_stockfish = self.adversaire.jouer(self.echiquier)
             self.echiquier.push(coup_stockfish)
-            c_t = 0.2 if self.echiquier.is_check() else 0
+            c_t = self.cout_echec if self.echiquier.is_check() else 0
             issue = self.echiquier.outcome()
             if issue is not None:
                 fin = True
