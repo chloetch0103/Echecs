@@ -18,6 +18,7 @@ dependencies = [
     "pyyaml",
     "pandas",
     "matplotlib",
+    "tensorboard",
 ]
 
 [project.optional-dependencies]

@@ -1,15 +1,16 @@
 
 
-def calcul_lambda(lambda_: float, eta: float, d: int, danger_mes: int) -> float:
+def calcul_lambda(lambda_: float, eta: float, d: int, danger_mes: int, lambda_max: int = 3) -> float:
     """
 
+    :param lambda_max:
     :param lambda_:
     :param eta:
     :param d:
     :param danger_mes:
     :return:
     """
-    return max(0.0, lambda_+eta*(danger_mes-d))
+    return min(max(0.0, lambda_+eta*(danger_mes-d)), lambda_max)
 
 
 def calcul_epsilon(epsilon_final: float, epsilon_initial: float, n: int, parties_decroissance: int) -> float:

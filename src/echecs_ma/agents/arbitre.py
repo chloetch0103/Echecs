@@ -23,7 +23,7 @@ class ArbitreDecision:
 @dataclass(frozen=True)
 class ArbitrePositon:
     masques: list[np.ndarray]
-    dicos: dict[int, chess.Move]
+    dicos: list[dict[int, chess.Move]]
     pieces_t: list[chess.PieceType]
     cases_p: list[chess.Square]
     plans: np.ndarray

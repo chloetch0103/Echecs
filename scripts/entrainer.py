@@ -15,6 +15,7 @@ import numpy as np
 import torch
 import yaml
 from torch import optim
+from torch.utils.tensorboard import SummaryWriter
 
 from echecs_ma.agents.arbitre import Arbitre
 from echecs_ma.agents.reseaux import Reseau
@@ -32,6 +33,11 @@ COLONNES_JOURNAL = ["parties", "z_moyen", "echecs_subis", "lambda", "niveau", "e
                     "pourcentage_victoire", "pourcentage_nulle", "pourcentage_defaite", "longueur_moy_partie",
                     "duree", "bilan_mat_moy"]
 COLONNES_FIN = [f"fin_{raison.name.lower()}" for raison in RaisonFinPartie]
+COLONNES_COUPS = [
+    col
+    for type_p in chess.PIECE_TYPES
+    for col in (f"coup_joues_{chess.PIECE_NAMES[type_p]}", f"coup_attendus_{chess.PIECE_NAMES[type_p]}")
+]
 
 # Colonnes du fichier par partie (une ligne par partie, aucune agrégation)
 COLONNES_PARTIES = ["partie", "couleur", "z", "raison_fin", "nb_coups", "bilan_mat", "echecs_subis", "epsilon",
@@ -111,6 +117,8 @@ class Entrainement:
         horodatage = maintenant.strftime("%Y-%m-%d_%Hh%M")
         self.chemin_journal = self.chemin_complet / self.dossier_journal / f"essai_{horodatage}"
         self.chemin_checkpoints = self.chemin_journal / "checkpoints"
+        self.summary_writer_parties = SummaryWriter(self.chemin_journal / "parties", flush_secs=10)
+        self.summary_writer_corrections = SummaryWriter(self.chemin_journal / "corrections", flush_secs=10)
         os.makedirs(self.chemin_journal, exist_ok=True)
         os.makedirs(self.chemin_checkpoints, exist_ok=True)
         with open(self.chemin_journal / "config.yaml", "w", encoding="utf-8") as fichier:
@@ -166,7 +174,7 @@ class Entrainement:
 
             # En-têtes (chaque entraînement a son propre dossier, les fichiers sont neufs)
             writer.writerow(COLONNES_JOURNAL + COLONNES_FIN)
-            writer_parties.writerow(COLONNES_PARTIES)
+            writer_parties.writerow(COLONNES_PARTIES + COLONNES_COUPS)
             with contexte_moteur_ad as moteur_stockfish_ad, contexte_moteur_eval as moteur_stockfish_eval:
                 # Création adversaire, évaluateur et environnement
                 if self.potentiel == "stockfish":
@@ -191,6 +199,20 @@ class Entrainement:
                     self.environnement.couleur = self.couleur
                     stat_partie = jouer_partie_complete(self.environnement, self.memoire, self.arbitre, self.couleur,
                                                         self.reseaux_principaux, self.lambda_, self.epsilon)
+
+                    # Dashboard en temps réel
+                    self.summary_writer_parties.add_scalar("partie/z", stat_partie.z, n)
+                    self.summary_writer_parties.add_scalar("partie/lambda", self.lambda_, n)
+                    self.summary_writer_parties.add_scalar("partie/echecs", stat_partie.nbr_echecs_subis, n)
+                    self.summary_writer_parties.add_scalar("partie/longueur_parties", stat_partie.nbr_coups_joues, n)
+                    self.summary_writer_parties.add_scalar("partie/epsilon", self.epsilon, n)
+                    self.summary_writer_parties.add_scalar("partie/bilan_mat", stat_partie.bilan_mat_fin_partie, n)
+                    for type_p in chess.PIECE_TYPES:
+                        if stat_partie.attendus[type_p] > 0:
+                            rapport = stat_partie.coups_joues_type_p[type_p]/stat_partie.attendus[type_p]
+                            self.summary_writer_parties.add_scalar("pieces/"+chess.PIECE_NAMES[type_p],
+                                                           rapport, n)
+                    # Mise à jour des données de stats
                     val_retour.append(stat_partie.z)
                     val_retour_journal.append(stat_partie.z)
                     nb_echecs_subits += stat_partie.nbr_echecs_subis
@@ -200,17 +222,28 @@ class Entrainement:
                     writer_parties.writerow([n + 1, "blancs" if self.couleur else "noirs", stat_partie.z,
                                              stat_partie.raison_fin_partie.name, stat_partie.nbr_coups_joues,
                                              stat_partie.bilan_mat_fin_partie, stat_partie.nbr_echecs_subis,
-                                             self.epsilon, self.niveau_stockfish])
+                                             self.epsilon, self.niveau_stockfish] +
+                                            [v for t in chess.PIECE_TYPES
+                                             for v in
+                                             (stat_partie.coups_joues_type_p[t], stat_partie.attendus[t])]
+                                            )
 
                     # on regarde si la mémoire est assez remplie pour faire un tirage
                     if self.memoire.taille_actuelle_memoire >= self.debut_apprentissage:
                         for i in range(stat_partie.nbr_coups_joues):
                             lot = self.memoire.tirer_lot(self.taille_lot)
-                            err_r, err_c = apprentissage(lot, self.reseaux_principaux, self.gamma, self.reseaux_cibles,
+                            err_r, err_c, moy_qr, moy_qc = apprentissage(lot, self.reseaux_principaux, self.gamma, self.reseaux_cibles,
                                                          self.lambda_, self.optimiseur)
                             erreurs_r.append(err_r)
                             erreurs_c.append(err_c)
                             nb_corr += 1
+                            self.summary_writer_corrections.add_scalar("correction/erreur_r", err_r, nb_corr)
+                            self.summary_writer_corrections.add_scalar("correction/erreur_c", err_c, nb_corr)
+                            if nb_corr%100 == 0:
+                                for t, v in moy_qr.items():
+                                    self.summary_writer_corrections.add_scalar(f"Q/r_{chess.PIECE_NAMES[t]}", v, nb_corr)
+                                for t, v in moy_qc.items():
+                                    self.summary_writer_corrections.add_scalar(f"Q/c_{chess.PIECE_NAMES[t]}", v, nb_corr)
                             if nb_corr%self.frequence_cible == 0:
                                 self.reseaux_cibles = deepcopy(self.reseaux_principaux)
 
@@ -264,6 +297,8 @@ class Entrainement:
                         for type_p in chess.PIECE_TYPES:
                             checkpoint['model_state_dict'+str(type_p)] = self.reseaux_principaux[type_p].state_dict()
                         torch.save(checkpoint, self.chemin_checkpoints / f"checkpoint_{nb_checkpoints}.pth")
+        self.summary_writer_parties.close()
+        self.summary_writer_corrections.close()
 
 
 if __name__ == '__main__':

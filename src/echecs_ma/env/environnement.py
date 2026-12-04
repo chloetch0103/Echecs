@@ -74,7 +74,7 @@ class Environnement:
             # 3. L'adversaire joue + on teste si la partie s'achève
             coup_stockfish = self.adversaire.jouer(self.echiquier)
             self.echiquier.push(coup_stockfish)
-            c_t = 1 if self.echiquier.is_check() else 0
+            c_t = 0.2 if self.echiquier.is_check() else 0
             issue = self.echiquier.outcome()
             if issue is not None:
                 fin = True
